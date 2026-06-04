@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PW Controle Financeiro</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+
+<!-- Firebase -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, doc, setDoc, getDoc, onSnapshot, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCT-0f51wQCC48u26E7ItqiZeDm2RYlRM",
+  authDomain: "pw-financeiro-98982.firebaseapp.com",
+  projectId: "pw-financeiro-98982",
+  storageBucket: "pw-financeiro-98982.firebasestorage.app",
+  messagingSenderId: "686088539873",
+  appId: "1:686088539873:web:ac46a99afd6a70bcac71a0"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+window._db = db;
+window._firestore = { doc, setDoc, getDoc, onSnapshot };
+
+// Sinaliza que Firebase está pronto
+window.dispatchEvent(new Event('firebase-ready'));
+</script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap');
+
+:root {
+  --navy: #0d1b2a;
+  --navy2: #132238;
+  --card: #17293d;
+  --card2: #1e3450;
+  --gold: #c9a84c;
+  --gold2: #e8c97a;
+  --green: #2ecc71;
+  --red: #e74c3c;
+  --amber: #f39c12;
+  --blue: #3498db;
+  --purple: #9b59b6;
+  --text: #e8edf3;
+  --muted: #7a92a8;
+  --border: #243c55;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'DM Mono', monospace; background: var(--navy); color: var(--text); min-height: 100vh; }
+
+/* LOADING */
+#loading-screen {
+  position: fixed; inset: 0; background: var(--navy);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 9999;
+}
+#loading-screen .logo { font-family: 'Syne', sans-serif; font-size: 32px; font-weight: 800; color: var(--gold); margin-bottom: 8px; }
+#loading-screen .sub { color: var(--muted); font-size: 13px; letter-spacing: 2px; margin-bottom: 32px; }
+.spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--gold); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* HEADER */
+header {
+  background: var(--navy2); border-bottom: 2px solid var(--gold);
+  padding: 0 24px; display: flex; align-items: center; justify-content: space-between;
+  height: 60px; position: sticky; top: 0; z-index: 100;
+}
+.logo { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 18px; color: var(--gold); }
+.logo span { color: var(--muted); font-weight: 400; font-size: 11px; display: block; letter-spacing: 2px; }
+
+nav { display: flex; gap: 2px; }
+nav button {
+  background: transparent; border: none; color: var(--muted);
+  font-family: 'Syne', sans-serif; font-weight: 600; font-size: 12px;
+  padding: 7px 13px; border-radius: 6px; cursor: pointer; transition: all .2s;
+}
+nav button.active, nav button:hover { background: var(--card2); color: var(--gold2); }
+
+.month-selector select {
+  background: var(--card); border: 1px solid var(--border); color: var(--gold2);
+  font-family: 'DM Mono', monospace; font-size: 12px; padding: 6px 10px;
+  border-radius: 6px; cursor: pointer; outline: none;
+}
+
+.sync-status { font-size: 10px; color: var(--muted); letter-spacing: 1px; display: flex; align-items: center; gap: 6px; }
+.sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.sync-dot.syncing { background: var(--amber); animation: pulse 1s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+/* TABS */
+.tab { display: none; padding: 20px 24px; }
+.tab.active { display: block; }
+
+/* SUMMARY CARDS */
+.summary-grid { display: grid; grid-template-columns: repeat(5,1fr); gap: 14px; margin-bottom: 22px; }
+.summary-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; position: relative; overflow: hidden; }
+.summary-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+.summary-card.receitas::before { background: var(--green); }
+.summary-card.despesas::before { background: var(--red); }
+.summary-card.saldo::before { background: var(--gold); }
+.summary-card.inadim::before { background: var(--amber); }
+.summary-card.certif::before { background: var(--blue); }
+.summary-card .label { font-size: 9px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 6px; }
+.summary-card .value { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 20px; }
+.summary-card.receitas .value { color: var(--green); }
+.summary-card.despesas .value { color: var(--red); }
+.summary-card.saldo .value { color: var(--gold2); }
+.summary-card.inadim .value { color: var(--amber); }
+.summary-card.certif .value { color: var(--blue); }
+.summary-card .sub { font-size: 10px; color: var(--muted); margin-top: 3px; }
+
+/* SECTION TITLE */
+.section-title {
+  font-family: 'Syne', sans-serif; font-weight: 700; font-size: 11px;
+  letter-spacing: 3px; text-transform: uppercase; color: var(--gold);
+  margin-bottom: 12px; display: flex; align-items: center; gap: 10px;
+}
+.section-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+/* TABLES */
+.table-wrap { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 20px; }
+table { width: 100%; border-collapse: collapse; }
+thead th { background: var(--card2); padding: 9px 12px; text-align: left; font-size: 9px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); font-weight: 400; }
+tbody tr { border-top: 1px solid var(--border); transition: background .15s; }
+tbody tr:hover { background: rgba(255,255,255,.03); }
+tbody td { padding: 9px 12px; font-size: 12px; vertical-align: middle; }
+
+/* CHECK BUTTON */
+.check-btn {
+  width: 26px; height: 26px; border-radius: 6px; border: 2px solid var(--border);
+  background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  transition: all .2s; font-size: 13px; color: transparent;
+}
+.check-btn.paid { background: var(--green); border-color: var(--green); color: #fff; }
+.check-btn:hover:not(.paid) { border-color: var(--green); color: var(--green); }
+
+/* TAGS */
+.tag { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 9px; letter-spacing: 1px; text-transform: uppercase; font-weight: 500; }
+.tag.contabilidade { background: rgba(52,152,219,.2); color: var(--blue); }
+.tag.mentoria { background: rgba(155,89,182,.2); color: var(--purple); }
+.tag.certificado { background: rgba(201,168,76,.2); color: var(--gold2); }
+.tag.fixa { background: rgba(46,204,113,.15); color: var(--green); }
+.tag.variavel { background: rgba(231,76,60,.15); color: var(--red); }
+.tag.cartao { background: rgba(52,152,219,.15); color: var(--blue); }
+.tag.parcelamento { background: rgba(155,89,182,.15); color: var(--purple); }
+
+.amount-green { color: var(--green); font-weight: 500; }
+.amount-red { color: var(--red); }
+.amount-muted { color: var(--muted); }
+
+/* BUTTONS */
+.btn { padding: 8px 16px; border-radius: 6px; border: none; font-family: 'Syne', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; cursor: pointer; transition: all .2s; }
+.btn-gold { background: var(--gold); color: var(--navy); }
+.btn-gold:hover { background: var(--gold2); }
+.btn-outline { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+.btn-outline:hover { border-color: var(--gold); color: var(--gold2); }
+.btn-sm { padding: 4px 10px; font-size: 9px; }
+.btn-green-sm { background: rgba(46,204,113,.2); color: var(--green); border: 1px solid rgba(46,204,113,.3); padding: 4px 10px; font-size: 9px; font-family: 'Syne',sans-serif; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; border-radius: 4px; cursor: pointer; }
+
+.toggle-add-btn {
+  font-family: 'Syne', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+  background: transparent; border: 1px dashed var(--border); color: var(--muted);
+  padding: 7px 14px; border-radius: 8px; cursor: pointer; transition: all .2s; margin-bottom: 12px;
+}
+.toggle-add-btn:hover { border-color: var(--gold); color: var(--gold2); }
+
+/* ADD FORM */
+.add-form { background: var(--card); border: 1px solid var(--gold); border-radius: 12px; padding: 18px; margin-bottom: 16px; display: none; }
+.add-form.open { display: block; }
+.form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.form-group { display: flex; flex-direction: column; gap: 5px; }
+.form-group label { font-size: 9px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; }
+.form-group input, .form-group select {
+  background: var(--navy2); border: 1px solid var(--border); color: var(--text);
+  font-family: 'DM Mono', monospace; font-size: 12px; padding: 7px 10px;
+  border-radius: 6px; outline: none; transition: border .2s; min-width: 130px;
+}
+.form-group input:focus, .form-group select:focus { border-color: var(--gold); }
+
+/* EDIT INLINE */
+.edit-input {
+  background: var(--navy2); border: 1px solid var(--gold); color: var(--text);
+  font-family: 'DM Mono', monospace; font-size: 12px; padding: 4px 8px;
+  border-radius: 4px; outline: none; width: 90px;
+}
+
+/* CHARTS */
+.charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+.chart-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+.chart-title { font-family: 'Syne', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
+.chart-container { position: relative; height: 200px; }
+
+/* PROGRESS */
+.progress-wrap { margin-bottom: 14px; }
+.progress-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+.progress-bar { height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.progress-fill { height: 100%; border-radius: 3px; transition: width .6s ease; }
+
+/* INADIM CARDS */
+.inadim-card { background: var(--card); border: 1px solid rgba(231,76,60,.3); border-radius: 10px; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.inadim-card .name { font-weight: 500; font-size: 13px; }
+.inadim-card .info { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.inadim-card .amount { font-family: 'Syne', sans-serif; font-weight: 700; color: var(--red); font-size: 16px; }
+
+.del-btn { background: transparent; border: none; color: var(--border); cursor: pointer; font-size: 12px; padding: 3px 5px; transition: color .2s; }
+.del-btn:hover { color: var(--red); }
+.edit-btn { background: transparent; border: none; color: var(--border); cursor: pointer; font-size: 12px; padding: 3px 5px; transition: color .2s; }
+.edit-btn:hover { color: var(--gold); }
+
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+
+/* NOTIF */
+.notif { position: fixed; bottom: 20px; right: 20px; background: var(--card2); border: 1px solid var(--gold); color: var(--gold2); padding: 10px 18px; border-radius: 10px; font-size: 12px; font-family: 'Syne', sans-serif; font-weight: 600; z-index: 999; transform: translateY(80px); opacity: 0; transition: all .3s; max-width: 300px; }
+.notif.show { transform: translateY(0); opacity: 1; }
+
+.month-badge { display: inline-block; background: var(--card2); border: 1px solid var(--border); border-radius: 6px; padding: 3px 10px; font-size: 10px; color: var(--gold2); letter-spacing: 1px; margin-bottom: 16px; }
+
+@media (max-width: 768px) {
+  .summary-grid { grid-template-columns: repeat(2,1fr); }
+  .charts-grid { grid-template-columns: 1fr; }
+  .two-col { grid-template-columns: 1fr; }
+  header { padding: 0 12px; flex-wrap: wrap; height: auto; padding: 8px 12px; gap: 8px; }
+  nav button { font-size: 10px; padding: 5px 8px; }
+  .tab { padding: 14px; }
+}
+</style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div id="loading-screen">
+  <div class="logo">PW</div>
+  <div class="sub">CONTROLE FINANCEIRO</div>
+  <div class="spinner"></div>
+</div>
+
+<header>
+  <div class="logo">PW <span>PRÁTICA CONTÁBIL</span></div>
+  <nav>
+    <button class="active" onclick="showTab('dashboard',this)">Dashboard</button>
+    <button onclick="showTab('receitas',this)">Receitas</button>
+    <button onclick="showTab('despesas',this)">Despesas</button>
+    <button onclick="showTab('inadimplentes',this)">Inadimplentes</button>
+    <button onclick="showTab('certificados',this)">Certificados</button>
+  </nav>
+  <div style="display:flex;align-items:center;gap:12px">
+    <div class="sync-status"><div class="sync-dot" id="sync-dot"></div><span id="sync-label">Sincronizado</span></div>
+    <div class="month-selector">
+      <select id="monthSelect" onchange="changeMonth()">
+        <option value="jun26">Junho 2026</option>
+        <option value="mai26">Maio 2026</option>
+        <option value="abr26">Abril 2026</option>
+      </select>
+    </div>
+  </div>
+</header>
+
+<!-- DASHBOARD -->
+<div id="tab-dashboard" class="tab active">
+  <div class="month-badge" id="dash-badge">📅 JUNHO 2026</div>
+  <div class="summary-grid">
+    <div class="summary-card receitas">
+      <div class="label">Receitas Previstas</div>
+      <div class="value" id="c-previsto">—</div>
+      <div class="sub" id="c-realizado-sub">Realizado: —</div>
+    </div>
+    <div class="summary-card certif">
+      <div class="label">Certificados + Extras</div>
+      <div class="value" id="c-certif">—</div>
+      <div class="sub">Receitas adicionais</div>
+    </div>
+    <div class="summary-card despesas">
+      <div class="label">Despesas</div>
+      <div class="value" id="c-despesas">—</div>
+      <div class="sub" id="c-desp-pago-sub">Pago: —</div>
+    </div>
+    <div class="summary-card inadim">
+      <div class="label">Inadimplentes</div>
+      <div class="value" id="c-inadim">—</div>
+      <div class="sub" id="c-inadim-sub">0 clientes</div>
+    </div>
+    <div class="summary-card saldo">
+      <div class="label">Saldo Líquido</div>
+      <div class="value" id="c-saldo">—</div>
+      <div class="sub">Realizado - Pago</div>
+    </div>
+  </div>
+
+  <div class="charts-grid">
+    <div class="chart-card">
+      <div class="chart-title">Receitas vs Despesas — 3 Meses</div>
+      <div class="chart-container"><canvas id="chartRecDesp"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Composição das Receitas</div>
+      <div class="chart-container"><canvas id="chartComposicao"></canvas></div>
+    </div>
+  </div>
+  <div class="charts-grid">
+    <div class="chart-card">
+      <div class="chart-title">Previsto vs Realizado (Mês Atual)</div>
+      <div class="chart-container"><canvas id="chartRealizado"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Inadimplência — 3 Meses</div>
+      <div class="chart-container"><canvas id="chartInadim"></canvas></div>
+    </div>
+  </div>
+
+  <div class="section-title">Progresso do Mês</div>
+  <div class="table-wrap" style="padding:20px" id="progress-section"></div>
+</div>
+
+<!-- RECEITAS -->
+<div id="tab-receitas" class="tab">
+  <div class="month-badge" id="rec-badge">📅 JUNHO 2026</div>
+  <div class="section-title">Clientes — Fluxo de Caixa</div>
+  <button class="toggle-add-btn" onclick="toggleForm('form-receita')">+ Adicionar Cliente / Receita</button>
+  <div class="add-form" id="form-receita">
+    <div class="form-row">
+      <div class="form-group"><label>Cliente</label><input type="text" id="n-cliente" placeholder="Nome"></div>
+      <div class="form-group"><label>Valor Previsto</label><input type="number" id="n-valor" placeholder="0.00" step="0.01"></div>
+      <div class="form-group"><label>Tipo</label>
+        <select id="n-tipo">
+          <option value="contabilidade">Contabilidade</option>
+          <option value="mentoria">Mentoria</option>
+          <option value="certificado">Certificado</option>
+          <option value="variavel">Variável</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Venc. (dia)</label><input type="number" id="n-dia" placeholder="5" min="1" max="31"></div>
+      <button class="btn btn-gold" onclick="addReceita()">Incluir</button>
+      <button class="btn btn-outline" onclick="toggleForm('form-receita')">Cancelar</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>✓</th><th>Cliente</th><th>Tipo</th><th>Previsto</th><th>Realizado</th><th>Venc.</th><th></th></tr></thead>
+      <tbody id="tbody-receitas"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- DESPESAS -->
+<div id="tab-despesas" class="tab">
+  <div class="month-badge" id="desp-badge">📅 JUNHO 2026</div>
+  <div class="section-title">Despesas — Fixas, Cartões & Parcelamentos</div>
+  <button class="toggle-add-btn" onclick="toggleForm('form-despesa')">+ Adicionar Despesa</button>
+  <div class="add-form" id="form-despesa">
+    <div class="form-row">
+      <div class="form-group"><label>Descrição</label><input type="text" id="nd-nome" placeholder="Nome"></div>
+      <div class="form-group"><label>Valor</label><input type="number" id="nd-valor" placeholder="0.00" step="0.01"></div>
+      <div class="form-group"><label>Tipo</label>
+        <select id="nd-tipo">
+          <option value="fixa">Fixa</option>
+          <option value="variavel">Variável</option>
+          <option value="cartao">Cartão</option>
+          <option value="parcelamento">Parcelamento</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Venc. (dia)</label><input type="number" id="nd-dia" placeholder="10" min="1" max="31"></div>
+      <button class="btn btn-gold" onclick="addDespesa()">Incluir</button>
+      <button class="btn btn-outline" onclick="toggleForm('form-despesa')">Cancelar</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>✓</th><th>Descrição</th><th>Tipo</th><th>Previsto</th><th>Pago</th><th>Venc.</th><th></th></tr></thead>
+      <tbody id="tbody-despesas"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- INADIMPLENTES -->
+<div id="tab-inadimplentes" class="tab">
+  <div class="month-badge" id="inadim-badge">📅 JUNHO 2026</div>
+  <div class="two-col">
+    <div>
+      <div class="section-title">Inadimplentes Ativos</div>
+      <div id="lista-inadim"></div>
+    </div>
+    <div>
+      <div class="section-title">Adicionar Manualmente</div>
+      <div class="table-wrap" style="padding:18px">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="form-group"><label>Cliente</label><input type="text" id="i-cliente" placeholder="Nome" style="min-width:100%"></div>
+          <div class="form-group"><label>Valor em Aberto</label><input type="number" id="i-valor" placeholder="0.00" step="0.01" style="min-width:100%"></div>
+          <div class="form-group"><label>Observação</label><input type="text" id="i-hist" placeholder="ex: desde março" style="min-width:100%"></div>
+          <button class="btn btn-gold" onclick="addInadimplente()">Incluir Inadimplente</button>
+        </div>
+      </div>
+      <div class="section-title" style="margin-top:16px">Resumo</div>
+      <div class="table-wrap" style="padding:18px" id="inadim-resumo"></div>
+    </div>
+  </div>
+</div>
+
+<!-- CERTIFICADOS -->
+<div id="tab-certificados" class="tab">
+  <div class="month-badge" id="cert-badge">📅 JUNHO 2026</div>
+  <div class="two-col">
+    <div>
+      <div class="section-title">Receitas Certificadora</div>
+      <button class="toggle-add-btn" onclick="toggleForm('form-certif')">+ Adicionar Certificado</button>
+      <div class="add-form" id="form-certif">
+        <div class="form-row">
+          <div class="form-group"><label>Cliente</label><input type="text" id="cf-cliente" placeholder="Nome"></div>
+          <div class="form-group"><label>Valor</label><input type="number" id="cf-valor" placeholder="0.00" step="0.01"></div>
+          <div class="form-group"><label>Dia Prev.</label><input type="number" id="cf-dia" placeholder="—" min="1" max="31"></div>
+          <button class="btn btn-gold" onclick="addCertif()">Incluir</button>
+          <button class="btn btn-outline" onclick="toggleForm('form-certif')">Cancelar</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>✓</th><th>Cliente</th><th>Valor</th><th>Dia</th><th></th></tr></thead>
+          <tbody id="tbody-certif"></tbody>
+        </table>
+      </div>
+    </div>
+    <div>
+      <div class="section-title">Receitas Extras</div>
+      <button class="toggle-add-btn" onclick="toggleForm('form-extra')">+ Adicionar Extra</button>
+      <div class="add-form" id="form-extra">
+        <div class="form-row">
+          <div class="form-group"><label>Descrição</label><input type="text" id="ex-desc" placeholder="Descrição"></div>
+          <div class="form-group"><label>Valor</label><input type="number" id="ex-valor" placeholder="0.00" step="0.01"></div>
+          <button class="btn btn-gold" onclick="addExtra()">Incluir</button>
+          <button class="btn btn-outline" onclick="toggleForm('form-extra')">Cancelar</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Descrição</th><th>Valor</th><th></th></tr></thead>
+          <tbody id="tbody-extras"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="notif" id="notif"></div>
+
+<script>
+// ============================================================
+// BASE DATA (pré-carregado da sua planilha)
+// ============================================================
+const BASE = {
+  jun26: {
+    receitas: [
+      {id:'r1',cliente:'JOSLEY DP',tipo:'contabilidade',previsto:100,realizado:null,dia:5},
+      {id:'r2',cliente:'ASSOFAM',tipo:'contabilidade',previsto:500,realizado:500,dia:5},
+      {id:'r3',cliente:'PREVENT',tipo:'contabilidade',previsto:400,realizado:null,dia:5},
+      {id:'r4',cliente:'NUTRIFREITAS',tipo:'contabilidade',previsto:100,realizado:null,dia:5},
+      {id:'r5',cliente:'TSS GUERRA',tipo:'contabilidade',previsto:270,realizado:null,dia:5},
+      {id:'r6',cliente:'ZN COMERCIO',tipo:'contabilidade',previsto:300,realizado:null,dia:5},
+      {id:'r7',cliente:'EDILSON E CIA',tipo:'contabilidade',previsto:300,realizado:null,dia:5},
+      {id:'r8',cliente:'GB TRANSPORTES',tipo:'contabilidade',previsto:250,realizado:null,dia:5},
+      {id:'r9',cliente:'DILONALDO',tipo:'contabilidade',previsto:300,realizado:null,dia:5},
+      {id:'r10',cliente:'SR REINALDO',tipo:'contabilidade',previsto:300,realizado:null,dia:5},
+      {id:'r11',cliente:'BELLINI CONSULTORIA',tipo:'contabilidade',previsto:200,realizado:null,dia:5},
+      {id:'r12',cliente:'DD ENGENHARIA',tipo:'contabilidade',previsto:100,realizado:null,dia:10},
+      {id:'r13',cliente:'WESEN TECNOLOGIA',tipo:'contabilidade',previsto:200,realizado:null,dia:10},
+      {id:'r14',cliente:'JJC SANTOS',tipo:'contabilidade',previsto:300,realizado:null,dia:10},
+      {id:'r15',cliente:'PADARIA EBENEZER',tipo:'contabilidade',previsto:1100,realizado:null,dia:10},
+      {id:'r16',cliente:'TON AVIAMENTOS',tipo:'contabilidade',previsto:150,realizado:null,dia:10},
+      {id:'r17',cliente:'OHMMA MONTESSORI',tipo:'contabilidade',previsto:300,realizado:null,dia:10},
+      {id:'r18',cliente:'HA ALMEIDA',tipo:'contabilidade',previsto:600,realizado:null,dia:10},
+      {id:'r19',cliente:'MARCOS GYM',tipo:'contabilidade',previsto:300,realizado:null,dia:10},
+      {id:'r20',cliente:'TAPIOCARIA DO RAUL',tipo:'contabilidade',previsto:150,realizado:null,dia:10},
+      {id:'r21',cliente:'DANIEL IMPORTS',tipo:'contabilidade',previsto:300,realizado:null,dia:10},
+      {id:'r22',cliente:'COMERCIAL RENASCER',tipo:'contabilidade',previsto:400,realizado:null,dia:10},
+      {id:'r23',cliente:'AGROTEC',tipo:'contabilidade',previsto:500,realizado:null,dia:10},
+      {id:'r24',cliente:'ASS AMAVIDA',tipo:'contabilidade',previsto:400,realizado:null,dia:10},
+      {id:'r25',cliente:'ASS MULHERES',tipo:'contabilidade',previsto:400,realizado:null,dia:10},
+      {id:'r26',cliente:'ALPHAWORK',tipo:'contabilidade',previsto:1100,realizado:null,dia:10},
+      {id:'r27',cliente:'DINIZ MOTO PECAS',tipo:'contabilidade',previsto:200,realizado:null,dia:10},
+      {id:'r28',cliente:'JO REFEICOES',tipo:'contabilidade',previsto:450,realizado:null,dia:10},
+      {id:'r29',cliente:'AUTO MAIS',tipo:'contabilidade',previsto:200,realizado:null,dia:15},
+      {id:'r30',cliente:'ARY COIFFEURE',tipo:'contabilidade',previsto:890,realizado:null,dia:15},
+      {id:'r31',cliente:'COMPUSERVICE',tipo:'contabilidade',previsto:350,realizado:null,dia:15},
+      {id:'r32',cliente:'A & F ENGENHARIA',tipo:'contabilidade',previsto:300,realizado:null,dia:15},
+      {id:'r33',cliente:'WD ENFERMAGEM',tipo:'contabilidade',previsto:250,realizado:null,dia:15},
+      {id:'r34',cliente:'AILANA ADV',tipo:'contabilidade',previsto:250,realizado:null,dia:20},
+      {id:'r35',cliente:'MR MOTTA',tipo:'contabilidade',previsto:450,realizado:null,dia:20},
+      {id:'r36',cliente:'ACAPAZ',tipo:'contabilidade',previsto:400,realizado:null,dia:20},
+      {id:'r37',cliente:'JC SEGUR',tipo:'contabilidade',previsto:100,realizado:null,dia:20},
+      {id:'r38',cliente:'PONTO A PONTO',tipo:'contabilidade',previsto:3400,realizado:null,dia:20},
+      {id:'r39',cliente:'MARSEL CENTER',tipo:'contabilidade',previsto:500,realizado:null,dia:20},
+      {id:'r40',cliente:'CAMARA CASCUDO',tipo:'contabilidade',previsto:800,realizado:null,dia:20},
+      {id:'r41',cliente:'COMERCIAL ANDRADE',tipo:'contabilidade',previsto:400,realizado:null,dia:20},
+      {id:'r42',cliente:'R&B DISTRIBUIDORA',tipo:'contabilidade',previsto:300,realizado:null,dia:20},
+      {id:'r43',cliente:'RESTUP E CONSTRUP',tipo:'contabilidade',previsto:200,realizado:null,dia:20},
+      {id:'r44',cliente:'RODRIGO MIQUELETTO',tipo:'contabilidade',previsto:100,realizado:null,dia:20},
+      {id:'r45',cliente:'ROTA 84',tipo:'contabilidade',previsto:1000,realizado:null,dia:25},
+      {id:'r46',cliente:'HOLOS',tipo:'contabilidade',previsto:270,realizado:null,dia:25},
+      {id:'r47',cliente:'ADILIO',tipo:'contabilidade',previsto:200,realizado:null,dia:25},
+      {id:'r48',cliente:'MAHATMA',tipo:'contabilidade',previsto:200,realizado:null,dia:25},
+      {id:'r49',cliente:'RENOVAR ENGENHARIA',tipo:'contabilidade',previsto:150,realizado:null,dia:25},
+      {id:'r50',cliente:'NA FRUTAS',tipo:'contabilidade',previsto:300,realizado:null,dia:25},
+      {id:'r51',cliente:'REST LAGHETTO 17/36',tipo:'variavel',previsto:418.01,realizado:null,dia:10},
+    ],
+    despesas: [
+      {id:'d1',nome:'ESTACIONAMENTO',tipo:'fixa',previsto:180,pago:null,dia:5},
+      {id:'d2',nome:'CERTIFICADOS (custo)',tipo:'fixa',previsto:396.64,pago:null,dia:5},
+      {id:'d3',nome:'TIM PEDRO',tipo:'fixa',previsto:85.05,pago:null,dia:10},
+      {id:'d4',nome:'DOMINIO SISTEMAS',tipo:'fixa',previsto:857,pago:null,dia:10},
+      {id:'d5',nome:'INTERNET H17',tipo:'fixa',previsto:172.5,pago:null,dia:10},
+      {id:'d6',nome:'FIES ARIELY',tipo:'fixa',previsto:85.16,pago:null,dia:15},
+      {id:'d7',nome:'PLANO HUMANA',tipo:'fixa',previsto:878.75,pago:null,dia:15},
+      {id:'d8',nome:'TIM ARIELY',tipo:'fixa',previsto:71.99,pago:null,dia:15},
+      {id:'d9',nome:'MENSALIDADE ESC ALICE',tipo:'fixa',previsto:1130.5,pago:null,dia:19},
+      {id:'d10',nome:'MENSALIDADE ESC ENZO',tipo:'fixa',previsto:1267.2,pago:null,dia:19},
+      {id:'d11',nome:'CARTAO MIRO',tipo:'cartao',previsto:390,pago:null,dia:20},
+      {id:'d12',nome:'CARTAO NUBANK',tipo:'cartao',previsto:2563.15,pago:null,dia:20},
+      {id:'d13',nome:'CAERN H17',tipo:'fixa',previsto:99.91,pago:null,dia:22},
+      {id:'d14',nome:'COSERN H17 891',tipo:'fixa',previsto:255.66,pago:null,dia:22},
+      {id:'d15',nome:'ENERGIA SOLAR',tipo:'fixa',previsto:446.31,pago:null,dia:24},
+      {id:'d16',nome:'CARTAO NU PJ',tipo:'cartao',previsto:176.93,pago:null,dia:28},
+      {id:'d17',nome:'CARTAO NU PEDRO',tipo:'cartao',previsto:616.52,pago:null,dia:28},
+      {id:'d18',nome:'CARTAO NU PW',tipo:'cartao',previsto:1243.72,pago:null,dia:28},
+      {id:'d19',nome:'COWORKING PEDRO',tipo:'fixa',previsto:119.9,pago:null,dia:28},
+      {id:'d20',nome:'COWORKING ARIELY',tipo:'fixa',previsto:119.9,pago:null,dia:28},
+      {id:'d21',nome:'CRC PEDRO 5/5',tipo:'fixa',previsto:113.62,pago:null,dia:30},
+      {id:'d22',nome:'CRC INNOVAR 2/3',tipo:'fixa',previsto:115,pago:null,dia:30},
+      {id:'d23',nome:'CRC PEDRO 2/5',tipo:'fixa',previsto:139.4,pago:null,dia:30},
+      {id:'d24',nome:'CARREFOUR 2/12',tipo:'parcelamento',previsto:156.77,pago:null,dia:7},
+      {id:'d25',nome:'NEGOCIACAO ITAU',tipo:'parcelamento',previsto:182.25,pago:null,dia:7},
+      {id:'d26',nome:'CELULAR 2/10',tipo:'parcelamento',previsto:390,pago:null,dia:20},
+      {id:'d27',nome:'CARRO 7/10',tipo:'parcelamento',previsto:459.78,pago:null,dia:3},
+      {id:'d28',nome:'CELULAR 3/10',tipo:'parcelamento',previsto:388.78,pago:null,dia:20},
+    ],
+    inadimplentes: [
+      {id:'i1',cliente:'ECOBIM',valor:1047.14,hist:'desde outubro 24'},
+      {id:'i2',cliente:'COMPUSERVICE',valor:2450,hist:'desde novembro'},
+      {id:'i3',cliente:'PONTO A PONTO',valor:2000,hist:'desde abril'},
+      {id:'i4',cliente:'GB TRANSPORTES',valor:950,hist:'desde janeiro'},
+      {id:'i5',cliente:'ACAPAZ',valor:1200,hist:'desde janeiro'},
+      {id:'i6',cliente:'ZN COMERCIO',valor:800,hist:'empréstimo'},
+      {id:'i7',cliente:'FRANKLIN',valor:3000,hist:'dívida pessoal'},
+    ],
+    certificados: [
+      {id:'c1',cliente:'REST UP',pago:false,valor:0,dia:''},
+      {id:'c2',cliente:'DINIZ MOTO',pago:false,valor:0,dia:''},
+      {id:'c3',cliente:'OHMMA',pago:false,valor:0,dia:''},
+      {id:'c4',cliente:'ELIAHBE',pago:false,valor:0,dia:29},
+    ],
+    extras: [],
+  },
+  mai26: {
+    receitas:[
+      {id:'r1',cliente:'JOSLEY DP',tipo:'contabilidade',previsto:100,realizado:100,dia:5},
+      {id:'r2',cliente:'ASSOFAM',tipo:'contabilidade',previsto:500,realizado:500,dia:5},
+      {id:'r3',cliente:'PREVENT',tipo:'contabilidade',previsto:400,realizado:400,dia:5},
+      {id:'r4',cliente:'NUTRIFREITAS',tipo:'contabilidade',previsto:100,realizado:100,dia:5},
+      {id:'r5',cliente:'TSS GUERRA',tipo:'contabilidade',previsto:270,realizado:270,dia:5},
+      {id:'r6',cliente:'ZN COMERCIO',tipo:'contabilidade',previsto:300,realizado:300,dia:5},
+      {id:'r7',cliente:'EDILSON E CIA',tipo:'contabilidade',previsto:300,realizado:300,dia:5},
+      {id:'r8',cliente:'GB TRANSPORTES',tipo:'contabilidade',previsto:250,realizado:null,dia:5},
+      {id:'r9',cliente:'DILONALDO',tipo:'contabilidade',previsto:300,realizado:300,dia:5},
+      {id:'r10',cliente:'SR REINALDO',tipo:'contabilidade',previsto:300,realizado:300,dia:5},
+      {id:'r11',cliente:'PADARIA EBENEZER',tipo:'contabilidade',previsto:1100,realizado:1100,dia:10},
+      {id:'r12',cliente:'ALPHAWORK',tipo:'contabilidade',previsto:1100,realizado:1100,dia:10},
+      {id:'r13',cliente:'PONTO A PONTO',tipo:'contabilidade',previsto:3400,realizado:1400,dia:20},
+      {id:'r14',cliente:'ROTA 84',tipo:'contabilidade',previsto:1000,realizado:1000,dia:25},
+      {id:'r15',cliente:'CAMARA CASCUDO',tipo:'contabilidade',previsto:800,realizado:800,dia:20},
+      {id:'r16',cliente:'ARY COIFFEURE',tipo:'contabilidade',previsto:890,realizado:890,dia:15},
+      {id:'r17',cliente:'REST LAGHETTO 16/36',tipo:'variavel',previsto:418.01,realizado:418.01,dia:10},
+    ],
+    despesas:[
+      {id:'d1',nome:'ESTACIONAMENTO',tipo:'fixa',previsto:180,pago:180,dia:5},
+      {id:'d2',nome:'CERTIFICADOS (custo)',tipo:'fixa',previsto:396.64,pago:396.64,dia:5},
+      {id:'d3',nome:'DETRAN',tipo:'variavel',previsto:3116.73,pago:3116.73,dia:12},
+      {id:'d4',nome:'PLANO HUMANA',tipo:'fixa',previsto:878.75,pago:878.75,dia:15},
+      {id:'d5',nome:'TIM ARIELY',tipo:'fixa',previsto:71.99,pago:71.99,dia:15},
+      {id:'d6',nome:'MENSALIDADE ESC ALICE',tipo:'fixa',previsto:1130.5,pago:1130.5,dia:19},
+      {id:'d7',nome:'MENSALIDADE ESC ENZO',tipo:'fixa',previsto:1267.2,pago:1267.2,dia:19},
+      {id:'d8',nome:'CARTAO MIRO',tipo:'cartao',previsto:390,pago:390,dia:20},
+      {id:'d9',nome:'CARTAO NUBANK',tipo:'cartao',previsto:2563.15,pago:2563.15,dia:20},
+      {id:'d10',nome:'CARTAO NU PJ',tipo:'cartao',previsto:176.93,pago:176.93,dia:28},
+      {id:'d11',nome:'CARTAO NU PEDRO',tipo:'cartao',previsto:616.52,pago:616.52,dia:28},
+      {id:'d12',nome:'COWORKING PEDRO',tipo:'fixa',previsto:119.9,pago:119.9,dia:28},
+      {id:'d13',nome:'COWORKING ARIELY',tipo:'fixa',previsto:119.9,pago:119.9,dia:28},
+      {id:'d14',nome:'CARREFOUR 1/12',tipo:'parcelamento',previsto:156.77,pago:156.77,dia:7},
+    ],
+    inadimplentes:[
+      {id:'i1',cliente:'ECOBIM',valor:1047.14,hist:'desde outubro 24'},
+      {id:'i2',cliente:'COMPUSERVICE',valor:2450,hist:'desde novembro'},
+      {id:'i3',cliente:'PONTO A PONTO',valor:2000,hist:'desde abril'},
+      {id:'i4',cliente:'GB TRANSPORTES',valor:950,hist:'desde janeiro'},
+      {id:'i5',cliente:'ACAPAZ',valor:1200,hist:'desde janeiro'},
+      {id:'i6',cliente:'ZN COMERCIO',valor:800,hist:'empréstimo'},
+      {id:'i7',cliente:'FRANKLIN',valor:3000,hist:'dívida pessoal'},
+    ],
+    certificados:[
+      {id:'c1',cliente:'SSA SERVICOS',pago:true,valor:180,dia:''},
+      {id:'c2',cliente:'BIRA MARQUES',pago:true,valor:140,dia:''},
+      {id:'c3',cliente:'EDISON FRUTAS',pago:true,valor:200,dia:''},
+      {id:'c4',cliente:'BOAVENTURA',pago:true,valor:160,dia:''},
+      {id:'c5',cliente:'POWER G',pago:true,valor:200,dia:''},
+      {id:'c6',cliente:'WESEN',pago:true,valor:200,dia:''},
+    ],
+    extras:[
+      {id:'e1',desc:'PROCESSO MARG.',valor:2356.17},
+      {id:'e2',desc:'FATUR TATURE',valor:800},
+      {id:'e3',desc:'ABERT PAULO',valor:500},
+      {id:'e4',desc:'IR VARIOS',valor:1625},
+    ],
+  },
+  abr26: {
+    receitas:[
+      {id:'r1',cliente:'JOSLEY DP',tipo:'contabilidade',previsto:100,realizado:100,dia:5},
+      {id:'r2',cliente:'ASSOFAM',tipo:'contabilidade',previsto:500,realizado:500,dia:5},
+      {id:'r3',cliente:'PREVENT',tipo:'contabilidade',previsto:400,realizado:400,dia:5},
+      {id:'r4',cliente:'TSS GUERRA',tipo:'contabilidade',previsto:270,realizado:270,dia:5},
+      {id:'r5',cliente:'EDILSON E CIA',tipo:'contabilidade',previsto:300,realizado:300,dia:5},
+      {id:'r6',cliente:'SR REINALDO',tipo:'contabilidade',previsto:300,realizado:300,dia:5},
+      {id:'r7',cliente:'BELLINI CONSULTORIA',tipo:'contabilidade',previsto:200,realizado:200,dia:5},
+      {id:'r8',cliente:'PADARIA EBENEZER',tipo:'contabilidade',previsto:1100,realizado:1100,dia:10},
+      {id:'r9',cliente:'CAMARA CASCUDO',tipo:'contabilidade',previsto:800,realizado:800,dia:20},
+      {id:'r10',cliente:'AILANA ADV',tipo:'contabilidade',previsto:250,realizado:250,dia:20},
+      {id:'r11',cliente:'MR MOTTA',tipo:'contabilidade',previsto:450,realizado:450,dia:20},
+      {id:'r12',cliente:'PONTO A PONTO',tipo:'contabilidade',previsto:4000,realizado:2000,dia:20},
+      {id:'r13',cliente:'ARY COIFFEURE',tipo:'contabilidade',previsto:890,realizado:850,dia:15},
+      {id:'r14',cliente:'REST LAGHETTO 15/36',tipo:'variavel',previsto:418.01,realizado:418.01,dia:10},
+    ],
+    despesas:[
+      {id:'d1',nome:'CERTIFICADOS (custo)',tipo:'fixa',previsto:58.17,pago:58.17,dia:5},
+      {id:'d2',nome:'TIM PEDRO',tipo:'fixa',previsto:85.05,pago:85.05,dia:10},
+      {id:'d3',nome:'DOMINIO SISTEMAS',tipo:'fixa',previsto:857,pago:857,dia:10},
+      {id:'d4',nome:'FIES ARIELY',tipo:'fixa',previsto:85.16,pago:85.16,dia:15},
+      {id:'d5',nome:'PLANO HUMANA',tipo:'fixa',previsto:878.75,pago:878.75,dia:15},
+      {id:'d6',nome:'TIM ARIELY',tipo:'fixa',previsto:71.99,pago:71.99,dia:15},
+      {id:'d7',nome:'MENSALIDADE ESC ALICE',tipo:'fixa',previsto:1130.5,pago:1130.5,dia:19},
+      {id:'d8',nome:'MENSALIDADE ESC ENZO',tipo:'fixa',previsto:1267.2,pago:1267.2,dia:19},
+      {id:'d9',nome:'CARTAO MIRO',tipo:'cartao',previsto:418.4,pago:418.4,dia:20},
+      {id:'d10',nome:'CARTAO NUBANK',tipo:'cartao',previsto:2200,pago:2200,dia:20},
+      {id:'d11',nome:'ENERGIA SOLAR',tipo:'fixa',previsto:446.31,pago:446.31,dia:24},
+      {id:'d12',nome:'CARTAO NU PJ',tipo:'cartao',previsto:48.72,pago:48.72,dia:28},
+      {id:'d13',nome:'CARTAO NU PEDRO',tipo:'cartao',previsto:613.25,pago:613.25,dia:28},
+      {id:'d14',nome:'CARTAO NU PW',tipo:'cartao',previsto:852.81,pago:852.81,dia:28},
+      {id:'d15',nome:'COWORKING PEDRO',tipo:'fixa',previsto:119.9,pago:119.9,dia:28},
+      {id:'d16',nome:'COWORKING ARIELY',tipo:'fixa',previsto:119.9,pago:119.9,dia:28},
+    ],
+    inadimplentes:[
+      {id:'i1',cliente:'ECOBIM',valor:1047.14,hist:'desde outubro 24'},
+      {id:'i2',cliente:'S&K',valor:1500,hist:'desde março'},
+      {id:'i3',cliente:'COMPUSERVICE',valor:1400,hist:'desde novembro'},
+      {id:'i4',cliente:'GB TRANSPORTES',valor:300,hist:'desde janeiro'},
+      {id:'i5',cliente:'HA ALMEIDA',valor:1200,hist:'desde fevereiro'},
+      {id:'i6',cliente:'ACAPAZ',valor:1200,hist:'desde janeiro'},
+      {id:'i7',cliente:'ZN COMERCIO',valor:500,hist:'empréstimo'},
+      {id:'i8',cliente:'FRANKLIN',valor:3000,hist:'dívida pessoal'},
+    ],
+    certificados:[
+      {id:'c1',cliente:'HAPP',pago:true,valor:180,dia:''},
+      {id:'c2',cliente:'VINICIUS',pago:true,valor:130,dia:''},
+      {id:'c3',cliente:'WESEN',pago:true,valor:180,dia:''},
+      {id:'c4',cliente:'ALCILENE',pago:true,valor:180,dia:''},
+    ],
+    extras:[
+      {id:'e1',desc:'RAIMUNDO',valor:1480},
+      {id:'e2',desc:'ABERT ALPHAWORK',valor:1300},
+      {id:'e3',desc:'ABERT WESEN',valor:473},
+      {id:'e4',desc:'ALTERAC DD ENG',valor:564},
+      {id:'e5',desc:'IR VARIOS',valor:1100},
+    ],
+  }
+};
+
+// ============================================================
+// STATE
+// ============================================================
+let currentMonth = 'jun26';
+let D = {}; // live data
+let charts = {};
+let saving = false;
+const MONTHS = { jun26:'Junho 2026', mai26:'Maio 2026', abr26:'Abril 2026' };
+
+// ============================================================
+// FIREBASE SAVE / LOAD
+// ============================================================
+async function saveToFirebase() {
+  setSyncing(true);
+  try {
+    const db = window._db;
+    const { doc, setDoc } = window._firestore;
+    await setDoc(doc(db, 'meses', currentMonth), D);
+    setSyncing(false);
+  } catch(e) {
+    console.error(e);
+    setSyncing(false, true);
+  }
+}
+
+async function loadFromFirebase(month) {
+  try {
+    const db = window._db;
+    const { doc, getDoc } = window._firestore;
+    const snap = await getDoc(doc(db, 'meses', month));
+    if (snap.exists()) {
+      return snap.data();
+    } else {
+      // First time: save base data
+      const base = JSON.parse(JSON.stringify(BASE[month]));
+      await setDoc(doc(db, 'meses', month), base);
+      return base;
+    }
+  } catch(e) {
+    console.error(e);
+    return JSON.parse(JSON.stringify(BASE[month]));
+  }
+}
+
+function subscribeToMonth(month) {
+  const db = window._db;
+  const { doc, onSnapshot } = window._firestore;
+  return onSnapshot(doc(db, 'meses', month), (snap) => {
+    if (snap.exists() && !saving) {
+      D = snap.data();
+      renderAll();
+    }
+  });
+}
+
+let unsubscribe = null;
+
+async function init() {
+  D = await loadFromFirebase(currentMonth);
+  document.getElementById('loading-screen').style.display = 'none';
+  renderAll();
+  if (unsubscribe) unsubscribe();
+  unsubscribe = subscribeToMonth(currentMonth);
+}
+
+async function changeMonth() {
+  currentMonth = document.getElementById('monthSelect').value;
+  document.getElementById('loading-screen').style.display = 'flex';
+  D = await loadFromFirebase(currentMonth);
+  document.getElementById('loading-screen').style.display = 'none';
+  if (unsubscribe) unsubscribe();
+  unsubscribe = subscribeToMonth(currentMonth);
+  renderAll();
+}
+
+async function save() {
+  saving = true;
+  await saveToFirebase();
+  saving = false;
+}
+
+function setSyncing(syncing, error) {
+  const dot = document.getElementById('sync-dot');
+  const label = document.getElementById('sync-label');
+  if (error) { dot.style.background='var(--red)'; label.textContent='Erro'; return; }
+  if (syncing) { dot.className='sync-dot syncing'; label.textContent='Salvando...'; }
+  else { dot.className='sync-dot'; label.textContent='Sincronizado'; }
+}
+
+// ============================================================
+// HELPERS
+// ============================================================
+function fmt(v) {
+  if (v===null||v===undefined||v==='') return '—';
+  return 'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function uid() { return '_'+Math.random().toString(36).slice(2,9); }
+function showNotif(msg) {
+  const el=document.getElementById('notif'); el.textContent=msg; el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'),2800);
+}
+function toggleForm(id) { document.getElementById(id).classList.toggle('open'); }
+function showTab(name,btn) {
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderAll();
+}
+
+// ============================================================
+// CALCULATIONS
+// ============================================================
+function stats() {
+  const previsto = (D.receitas||[]).reduce((s,r)=>s+(r.previsto||0),0);
+  const realizado = (D.receitas||[]).reduce((s,r)=>s+(r.realizado||0),0);
+  const despPrev = (D.despesas||[]).reduce((s,d)=>s+(d.previsto||0),0);
+  const despPago = (D.despesas||[]).reduce((s,d)=>s+(d.pago||0),0);
+  const certif = (D.certificados||[]).reduce((s,c)=>s+(c.pago?(c.valor||0):0),0);
+  const extras = (D.extras||[]).reduce((s,e)=>s+(e.valor||0),0);
+  const inadim = (D.inadimplentes||[]).reduce((s,i)=>s+(i.valor||0),0);
+  const saldo = realizado+certif+extras-despPago;
+  return {previsto,realizado,despPrev,despPago,certif,extras,inadim,saldo};
+}
+
+// ============================================================
+// RENDER
+// ============================================================
+function renderAll() {
+  const label = MONTHS[currentMonth];
+  document.querySelectorAll('[id$="-badge"]').forEach(el=>el.textContent='📅 '+label.toUpperCase());
+  renderSummary();
+  renderReceitas();
+  renderDespesas();
+  renderInadimplentes();
+  renderCertificados();
+  renderProgress();
+  setTimeout(renderCharts,60);
+}
+
+function renderSummary() {
+  const s=stats();
+  document.getElementById('c-previsto').textContent=fmt(s.previsto);
+  document.getElementById('c-realizado-sub').textContent='Realizado: '+fmt(s.realizado);
+  document.getElementById('c-certif').textContent=fmt(s.certif+s.extras);
+  document.getElementById('c-despesas').textContent=fmt(s.despPrev);
+  document.getElementById('c-desp-pago-sub').textContent='Pago: '+fmt(s.despPago);
+  document.getElementById('c-inadim').textContent=fmt(s.inadim);
+  document.getElementById('c-inadim-sub').textContent=(D.inadimplentes||[]).length+' clientes';
+  const sel=document.getElementById('c-saldo');
+  sel.textContent=fmt(s.saldo);
+  sel.style.color=s.saldo>=0?'var(--gold2)':'var(--red)';
+}
+
+function renderReceitas() {
+  const tbody=document.getElementById('tbody-receitas');
+  tbody.innerHTML='';
+  const sorted=[...(D.receitas||[])].sort((a,b)=>(a.dia||0)-(b.dia||0));
+  sorted.forEach(r=>{
+    const paid=r.realizado!==null&&r.realizado!==undefined;
+    const tr=document.createElement('tr');
+    tr.style.opacity=paid?'1':'0.72';
+    tr.innerHTML=`
+      <td><button class="check-btn ${paid?'paid':''}" onclick="toggleReceita('${r.id}')">✓</button></td>
+      <td style="font-weight:500">${r.cliente}</td>
+      <td><span class="tag ${r.tipo}">${r.tipo}</span></td>
+      <td>
+        <span id="prev-${r.id}" class="amount-muted" ondblclick="editValor('${r.id}','previsto')" title="Duplo clique para editar">${fmt(r.previsto)}</span>
+      </td>
+      <td class="${paid?'amount-green':'amount-muted'}">${paid?fmt(r.realizado):'—'}</td>
+      <td style="color:var(--muted);font-size:11px">${r.dia?'dia '+r.dia:'—'}</td>
+      <td style="display:flex;gap:2px">
+        <button class="edit-btn" onclick="editValor('${r.id}','previsto')" title="Editar valor">✏️</button>
+        <button class="del-btn" onclick="delReceita('${r.id}')">✕</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderDespesas() {
+  const tbody=document.getElementById('tbody-despesas');
+  tbody.innerHTML='';
+  const sorted=[...(D.despesas||[])].sort((a,b)=>(a.dia||0)-(b.dia||0));
+  sorted.forEach(d=>{
+    const paid=d.pago!==null&&d.pago!==undefined;
+    const tr=document.createElement('tr');
+    tr.style.opacity=paid?'1':'0.72';
+    tr.innerHTML=`
+      <td><button class="check-btn ${paid?'paid':''}" onclick="toggleDespesa('${d.id}')">✓</button></td>
+      <td style="font-weight:500">${d.nome}</td>
+      <td><span class="tag ${d.tipo}">${d.tipo}</span></td>
+      <td>
+        <span class="amount-red" ondblclick="editDespValor('${d.id}')" title="Duplo clique para editar">${fmt(d.previsto)}</span>
+      </td>
+      <td class="${paid?'amount-red':'amount-muted'}">${paid?fmt(d.pago):'—'}</td>
+      <td style="color:var(--muted);font-size:11px">${d.dia?'dia '+d.dia:'—'}</td>
+      <td style="display:flex;gap:2px">
+        <button class="edit-btn" onclick="editDespValor('${d.id}')" title="Editar valor">✏️</button>
+        <button class="del-btn" onclick="delDespesa('${d.id}')">✕</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderInadimplentes() {
+  const lista=document.getElementById('lista-inadim');
+  lista.innerHTML='';
+  (D.inadimplentes||[]).forEach(i=>{
+    const div=document.createElement('div');
+    div.className='inadim-card';
+    div.innerHTML=`
+      <div>
+        <div class="name">${i.cliente}</div>
+        <div class="info">${i.hist||''}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="amount">${fmt(i.valor)}</div>
+        <button class="btn-green-sm" onclick="resolveInadim('${i.id}')">Recebido</button>
+        <button class="del-btn" onclick="delInadim('${i.id}')">✕</button>
+      </div>`;
+    lista.appendChild(div);
+  });
+  if(!(D.inadimplentes||[]).length) lista.innerHTML='<div style="color:var(--muted);font-size:12px;padding:12px">Nenhum inadimplente 🎉</div>';
+
+  const total=(D.inadimplentes||[]).reduce((s,i)=>s+(i.valor||0),0);
+  document.getElementById('inadim-resumo').innerHTML=`
+    <div style="margin-bottom:10px">
+      <div style="font-size:9px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:4px">Total em Aberto</div>
+      <div style="font-family:'Syne',sans-serif;font-size:26px;font-weight:700;color:var(--red)">${fmt(total)}</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:3px">${(D.inadimplentes||[]).length} cliente(s)</div>
+    </div>
+    <div style="height:1px;background:var(--border);margin:10px 0"></div>
+    <div style="font-size:10px;color:var(--muted);line-height:1.6">
+      Ao excluir uma receita sem marcar como recebida, o cliente é movido automaticamente para inadimplentes.
+    </div>`;
+}
+
+function renderCertificados() {
+  const tbody=document.getElementById('tbody-certif');
+  tbody.innerHTML='';
+  (D.certificados||[]).forEach(c=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td><button class="check-btn ${c.pago?'paid':''}" onclick="toggleCertif('${c.id}')">✓</button></td>
+      <td>${c.cliente}</td>
+      <td class="${c.valor?'amount-green':'amount-muted'}">${fmt(c.valor)}</td>
+      <td style="color:var(--muted);font-size:11px">${c.dia?'dia '+c.dia:'—'}</td>
+      <td><button class="del-btn" onclick="delCertif('${c.id}')">✕</button></td>`;
+    tbody.appendChild(tr);
+  });
+
+  const tbody2=document.getElementById('tbody-extras');
+  tbody2.innerHTML='';
+  (D.extras||[]).forEach(e=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td>${e.desc}</td>
+      <td class="amount-green">${fmt(e.valor)}</td>
+      <td><button class="del-btn" onclick="delExtra('${e.id}')">✕</button></td>`;
+    tbody2.appendChild(tr);
+  });
+}
+
+function renderProgress() {
+  const rec=D.receitas||[];
+  const desp=D.despesas||[];
+  const total=rec.length;
+  const pagos=rec.filter(r=>r.realizado!==null&&r.realizado!==undefined).length;
+  const pctQ=total>0?Math.round(pagos/total*100):0;
+  const prevV=rec.reduce((s,r)=>s+(r.previsto||0),0);
+  const recV=rec.reduce((s,r)=>s+(r.realizado||0),0);
+  const pctV=prevV>0?Math.round(recV/prevV*100):0;
+  const despP=desp.filter(d=>d.pago!==null&&d.pago!==undefined).length;
+  const despPct=desp.length>0?Math.round(despP/desp.length*100):0;
+  document.getElementById('progress-section').innerHTML=`
+    <div class="progress-wrap">
+      <div class="progress-label"><span>Clientes Recebidos</span><span>${pagos}/${total} — ${pctQ}%</span></div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${pctQ}%;background:var(--green)"></div></div>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-label"><span>Valor Recebido</span><span>${fmt(recV)} / ${fmt(prevV)} — ${pctV}%</span></div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${pctV}%;background:var(--gold)"></div></div>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-label"><span>Despesas Pagas</span><span>${despP}/${desp.length} — ${despPct}%</span></div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${despPct}%;background:var(--amber)"></div></div>
+    </div>`;
+}
+
+function renderCharts() {
+  Object.values(charts).forEach(c=>{try{c.destroy()}catch(e){}});
+  charts={};
+  const s=stats();
+  const months=['abr26','mai26','jun26'];
+  const mlabels=['Abril','Maio','Junho'];
+
+  const rec3=months.map(m=>{
+    const bd=BASE[m];
+    const r=(bd.receitas||[]).reduce((s,x)=>s+(x.realizado||0),0);
+    const c=(bd.certificados||[]).reduce((s,x)=>s+(x.pago?(x.valor||0):0),0);
+    const e=(bd.extras||[]).reduce((s,x)=>s+(x.valor||0),0);
+    return r+c+e;
+  });
+  const desp3=months.map(m=>(BASE[m].despesas||[]).reduce((s,d)=>s+(d.pago||0),0));
+  const inadim3=months.map(m=>(BASE[m].inadimplentes||[]).reduce((s,i)=>s+(i.valor||0),0));
+
+  const cfg={responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#7a92a8',font:{family:'DM Mono',size:10}}}},scales:{x:{ticks:{color:'#7a92a8',font:{size:10}},grid:{color:'rgba(255,255,255,.04)'}},y:{ticks:{color:'#7a92a8',font:{size:10},callback:v=>'R$'+Number(v).toLocaleString('pt-BR')},grid:{color:'rgba(255,255,255,.04)'}}}};
+
+  charts.rd=new Chart(document.getElementById('chartRecDesp').getContext('2d'),{type:'bar',data:{labels:mlabels,datasets:[{label:'Receitas',data:rec3,backgroundColor:'rgba(46,204,113,.7)',borderRadius:5},{label:'Despesas',data:desp3,backgroundColor:'rgba(231,76,60,.65)',borderRadius:5}]},options:cfg});
+
+  const certifPago=(D.certificados||[]).filter(c=>c.pago).reduce((s,c)=>s+(c.valor||0),0);
+  charts.comp=new Chart(document.getElementById('chartComposicao').getContext('2d'),{type:'doughnut',data:{labels:['Contabilidade','Certificados','Extras'],datasets:[{data:[s.realizado,certifPago,s.extras],backgroundColor:['rgba(52,152,219,.8)','rgba(201,168,76,.8)','rgba(155,89,182,.8)'],borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'#7a92a8',font:{family:'DM Mono',size:10},padding:12}}}}});
+
+  const cfg2={...cfg,plugins:{legend:{labels:{color:'#7a92a8',font:{family:'DM Mono',size:10}}}}};
+  charts.rv=new Chart(document.getElementById('chartRealizado').getContext('2d'),{type:'bar',data:{labels:['Receitas','Despesas'],datasets:[{label:'Previsto',data:[s.previsto,s.despPrev],backgroundColor:'rgba(122,146,168,.35)',borderRadius:5},{label:'Realizado/Pago',data:[s.realizado,s.despPago],backgroundColor:['rgba(46,204,113,.7)','rgba(231,76,60,.65)'],borderRadius:5}]},options:cfg2});
+
+  charts.in=new Chart(document.getElementById('chartInadim').getContext('2d'),{type:'line',data:{labels:mlabels,datasets:[{label:'Inadimplência',data:inadim3,borderColor:'rgba(243,156,18,1)',backgroundColor:'rgba(243,156,18,.12)',borderWidth:2,fill:true,tension:.3,pointBackgroundColor:'rgba(243,156,18,1)',pointRadius:5}]},options:cfg});
+}
+
+// ============================================================
+// ACTIONS — RECEITAS
+// ============================================================
+function toggleReceita(id) {
+  const r=(D.receitas||[]).find(x=>x.id===id); if(!r) return;
+  if(r.realizado!==null&&r.realizado!==undefined){ r.realizado=null; showNotif('✕ Desmarcado: '+r.cliente); }
+  else { r.realizado=r.previsto; showNotif('✓ Recebido: '+r.cliente+' — '+fmt(r.previsto)); }
+  save(); renderAll();
+}
+
+function editValor(id, campo) {
+  const r=(D.receitas||[]).find(x=>x.id===id); if(!r) return;
+  const novoVal=prompt(`Novo valor para ${r.cliente}:`, r[campo]||r.previsto);
+  if(novoVal===null) return;
+  const v=parseFloat(novoVal.replace(',','.'));
+  if(isNaN(v)) return showNotif('⚠ Valor inválido');
+  r[campo]=v;
+  showNotif('✓ Valor atualizado: '+r.cliente+' → '+fmt(v));
+  save(); renderAll();
+}
+
+function addReceita() {
+  const cliente=document.getElementById('n-cliente').value.trim();
+  const valor=parseFloat(document.getElementById('n-valor').value);
+  const tipo=document.getElementById('n-tipo').value;
+  const dia=parseInt(document.getElementById('n-dia').value)||null;
+  if(!cliente||isNaN(valor)) return showNotif('⚠ Preencha cliente e valor');
+  if(!D.receitas) D.receitas=[];
+  D.receitas.push({id:uid(),cliente:cliente.toUpperCase(),tipo,previsto:valor,realizado:null,dia});
+  document.getElementById('n-cliente').value='';
+  document.getElementById('n-valor').value='';
+  document.getElementById('n-dia').value='';
+  showNotif('✓ Adicionado: '+cliente.toUpperCase());
+  save(); renderAll();
+}
+
+function delReceita(id) {
+  const r=(D.receitas||[]).find(x=>x.id===id); if(!r) return;
+  if(!confirm('Remover '+r.cliente+'?')) return;
+  // Se não pagou, vai para inadimplentes
+  if((r.realizado===null||r.realizado===undefined)&&r.previsto>0) {
+    if(!D.inadimplentes) D.inadimplentes=[];
+    if(!D.inadimplentes.find(i=>i.cliente===r.cliente)) {
+      D.inadimplentes.push({id:uid(),cliente:r.cliente,valor:r.previsto,hist:'removido sem pagar — '+MONTHS[currentMonth]});
+      showNotif('⚠ '+r.cliente+' movido para inadimplentes');
+    }
+  }
+  D.receitas=D.receitas.filter(x=>x.id!==id);
+  save(); renderAll();
+}
+
+// ============================================================
+// ACTIONS — DESPESAS
+// ============================================================
+function toggleDespesa(id) {
+  const d=(D.despesas||[]).find(x=>x.id===id); if(!d) return;
+  if(d.pago!==null&&d.pago!==undefined){ d.pago=null; showNotif('✕ Desmarcado: '+d.nome); }
+  else { d.pago=d.previsto; showNotif('✓ Pago: '+d.nome+' — '+fmt(d.previsto)); }
+  save(); renderAll();
+}
+
+function editDespValor(id) {
+  const d=(D.despesas||[]).find(x=>x.id===id); if(!d) return;
+  const novoVal=prompt(`Novo valor para ${d.nome}:`, d.previsto);
+  if(novoVal===null) return;
+  const v=parseFloat(novoVal.replace(',','.'));
+  if(isNaN(v)) return showNotif('⚠ Valor inválido');
+  d.previsto=v;
+  showNotif('✓ Valor atualizado: '+d.nome+' → '+fmt(v));
+  save(); renderAll();
+}
+
+function addDespesa() {
+  const nome=document.getElementById('nd-nome').value.trim();
+  const valor=parseFloat(document.getElementById('nd-valor').value);
+  const tipo=document.getElementById('nd-tipo').value;
+  const dia=parseInt(document.getElementById('nd-dia').value)||null;
+  if(!nome||isNaN(valor)) return showNotif('⚠ Preencha nome e valor');
+  if(!D.despesas) D.despesas=[];
+  D.despesas.push({id:uid(),nome:nome.toUpperCase(),tipo,previsto:valor,pago:null,dia});
+  document.getElementById('nd-nome').value='';
+  document.getElementById('nd-valor').value='';
+  document.getElementById('nd-dia').value='';
+  showNotif('✓ Despesa adicionada');
+  save(); renderAll();
+}
+
+function delDespesa(id) {
+  if(!confirm('Remover esta despesa?')) return;
+  D.despesas=(D.despesas||[]).filter(x=>x.id!==id);
+  save(); renderAll();
+}
+
+// ============================================================
+// ACTIONS — INADIMPLENTES
+// ============================================================
+function addInadimplente() {
+  const cliente=document.getElementById('i-cliente').value.trim();
+  const valor=parseFloat(document.getElementById('i-valor').value);
+  const hist=document.getElementById('i-hist').value.trim();
+  if(!cliente||isNaN(valor)) return showNotif('⚠ Preencha cliente e valor');
+  if(!D.inadimplentes) D.inadimplentes=[];
+  D.inadimplentes.push({id:uid(),cliente:cliente.toUpperCase(),valor,hist});
+  document.getElementById('i-cliente').value='';
+  document.getElementById('i-valor').value='';
+  document.getElementById('i-hist').value='';
+  showNotif('⚠ Inadimplente adicionado');
+  save(); renderAll();
+}
+
+function resolveInadim(id) {
+  const i=(D.inadimplentes||[]).find(x=>x.id===id); if(!i) return;
+  D.inadimplentes=D.inadimplentes.filter(x=>x.id!==id);
+  const r=(D.receitas||[]).find(x=>x.cliente===i.cliente);
+  if(r) r.realizado=r.previsto;
+  showNotif('✓ Quitado: '+i.cliente);
+  save(); renderAll();
+}
+
+function delInadim(id) {
+  if(!confirm('Remover?')) return;
+  D.inadimplentes=(D.inadimplentes||[]).filter(x=>x.id!==id);
+  save(); renderAll();
+}
+
+// ============================================================
+// ACTIONS — CERTIFICADOS / EXTRAS
+// ============================================================
+function toggleCertif(id) {
+  const c=(D.certificados||[]).find(x=>x.id===id); if(!c) return;
+  c.pago=!c.pago;
+  showNotif(c.pago?'✓ Certificado: '+c.cliente:'✕ Desmarcado: '+c.cliente);
+  save(); renderAll();
+}
+
+function addCertif() {
+  const cliente=document.getElementById('cf-cliente').value.trim();
+  const valor=parseFloat(document.getElementById('cf-valor').value)||0;
+  const dia=document.getElementById('cf-dia').value;
+  if(!cliente) return showNotif('⚠ Preencha o cliente');
+  if(!D.certificados) D.certificados=[];
+  D.certificados.push({id:uid(),cliente:cliente.toUpperCase(),pago:false,valor,dia});
+  document.getElementById('cf-cliente').value='';
+  document.getElementById('cf-valor').value='';
+  document.getElementById('cf-dia').value='';
+  showNotif('✓ Certificado adicionado');
+  save(); renderAll();
+}
+
+function delCertif(id) {
+  D.certificados=(D.certificados||[]).filter(x=>x.id!==id);
+  save(); renderAll();
+}
+
+function addExtra() {
+  const desc=document.getElementById('ex-desc').value.trim();
+  const valor=parseFloat(document.getElementById('ex-valor').value);
+  if(!desc||isNaN(valor)) return showNotif('⚠ Preencha descrição e valor');
+  if(!D.extras) D.extras=[];
+  D.extras.push({id:uid(),desc,valor});
+  document.getElementById('ex-desc').value='';
+  document.getElementById('ex-valor').value='';
+  showNotif('✓ Extra adicionado');
+  save(); renderAll();
+}
+
+function delExtra(id) {
+  D.extras=(D.extras||[]).filter(x=>x.id!==id);
+  save(); renderAll();
+}
+
+// ============================================================
+// BOOT — espera Firebase carregar
+// ============================================================
+window.addEventListener('firebase-ready', () => { init(); });
+// Safety fallback
+setTimeout(()=>{ if(Object.keys(D).length===0 && window._db) init(); }, 3000);
+</script>
+</body>
+</html>
+HTMLEOF
